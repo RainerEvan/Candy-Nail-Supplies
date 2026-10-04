@@ -37,6 +37,8 @@ class CN_Database_Installer
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
             user_id BIGINT UNSIGNED NOT NULL,
             points_balance BIGINT NOT NULL DEFAULT 0,
+            points_expiring_this_year BIGINT NOT NULL DEFAULT 0,
+            points_expiring_next_year BIGINT NOT NULL DEFAULT 0,
             created_at DATETIME NOT NULL,
             updated_at DATETIME NOT NULL,
 

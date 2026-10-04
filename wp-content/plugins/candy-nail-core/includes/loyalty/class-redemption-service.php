@@ -172,6 +172,8 @@ class CN_Redemption_Service
                 );
             }
 
+            $now = current_time('mysql');
+
             $inserted = $wpdb->insert(
                 $reservation_table,
                 [
@@ -179,7 +181,7 @@ class CN_Redemption_Service
                     'order_id'   => $order_id,
                     'points'     => $points,
                     'status'     => 'held',
-                    'created_at' => current_time('mysql'),
+                    'created_at' => $now,
                 ],
                 [
                     '%d',
@@ -272,12 +274,11 @@ class CN_Redemption_Service
         }
 
         /*
-         * First mutate balance.
+         * Consume the oldest expiration bucket first.
          */
-        $success = CN_Loyalty_Manager::adjust_balance(
+        $success = CN_Loyalty_Manager::redeem_balance(
             $reservation->user_id,
-            -$points,
-            'redeem',
+            $points,
             $order_id,
             'REDEEM-' . $order_id,
             'Points redeemed for order #' . $order_id
@@ -287,6 +288,8 @@ class CN_Redemption_Service
             return false;
         }
 
+        $now = current_time('mysql');
+
         /*
          * Convert reservation.
          */
@@ -294,7 +297,7 @@ class CN_Redemption_Service
             $reservation_table,
             [
                 'status'       => 'converted',
-                'converted_at' => current_time('mysql'),
+                'converted_at' => $now,
             ],
             [
                 'id'     => $reservation->id,
@@ -344,6 +347,8 @@ class CN_Redemption_Service
 
         $table = CN_DB::reservations_table();
 
+        $now = current_time('mysql');
+
         $updated = $wpdb->query(
             $wpdb->prepare(
                 "
@@ -354,7 +359,7 @@ class CN_Redemption_Service
                 WHERE order_id = %d
                 AND status = 'held'
                 ",
-                current_time('mysql'),
+                $now,
                 $order_id
             )
         );
@@ -381,77 +386,6 @@ class CN_Redemption_Service
         }
 
         return $updated !== false;
-    }
-
-    /**
-     * Return redeemed points after a refund.
-     */
-    public static function refund_redeemed_points($order_id)
-    {
-        global $wpdb;
-
-        $order_id = absint($order_id);
-
-        if (!$order_id) {
-            return false;
-        }
-
-        $points_table = CN_DB::points_table();
-
-        $redeem = $wpdb->get_row(
-            $wpdb->prepare(
-                "
-                SELECT *
-                FROM {$points_table}
-                WHERE order_id = %d
-                AND type = 'redeem'
-                LIMIT 1
-                ",
-                $order_id
-            )
-        );
-
-        if (!$redeem) {
-            return false;
-        }
-
-        $reference = 'REFUND-REDEEM-' . $order_id;
-
-        /*
-         * If already returned, success.
-         */
-        $existing = $wpdb->get_var(
-            $wpdb->prepare(
-                "
-                SELECT id
-                FROM {$points_table}
-                WHERE user_id = %d
-                AND reference = %s
-                LIMIT 1
-                ",
-                $redeem->user_id,
-                $reference
-            )
-        );
-
-        if ($existing) {
-            return true;
-        }
-
-        $points = abs((int) $redeem->points);
-
-        if ($points <= 0) {
-            return false;
-        }
-
-        return CN_Loyalty_Manager::adjust_balance(
-            $redeem->user_id,
-            $points,
-            'refund',
-            $order_id,
-            $reference,
-            'Points returned from refunded order #' . $order_id
-        );
     }
 
     /**
@@ -561,6 +495,28 @@ class CN_Redemption_Service
             return true;
         }
 
+        $earn_transaction = $wpdb->get_row(
+            $wpdb->prepare(
+                "
+                SELECT created_at
+                FROM {$points_table}
+                WHERE user_id = %d
+                AND order_id = %d
+                AND type = 'earn'
+                ORDER BY id ASC
+                LIMIT 1
+                ",
+                $order->get_user_id(),
+                $order_id
+            )
+        );
+
+        $expiration_bucket = $earn_transaction
+            ? CN_Loyalty_Manager::get_earning_bucket_from_date(
+                $earn_transaction->created_at
+            )
+            : CN_Loyalty_Manager::get_current_earning_bucket();
+
         $reference =
             'REFUND-EARN-' . $refund_id;
 
@@ -570,7 +526,8 @@ class CN_Redemption_Service
             'refund_earn',
             $order_id,
             $reference,
-            'Earned points reversed from refund #' . $refund_id
+            'Earned points reversed from refund #' . $refund_id,
+            $expiration_bucket
         );
     }
 }

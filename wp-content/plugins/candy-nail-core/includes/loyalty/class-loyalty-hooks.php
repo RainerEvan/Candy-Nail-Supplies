@@ -288,20 +288,6 @@ class CN_Loyalty_Hooks
         }
 
         /*
-         * Return redeemed points.
-         */
-        $used_points = (int) $order->get_meta(
-            '_cn_points_used'
-        );
-
-        if ($used_points > 0) {
-
-            CN_Redemption_Service::refund_redeemed_points(
-                $order_id
-            );
-        }
-
-        /*
          * Reverse earned points.
          */
         if (

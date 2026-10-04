@@ -84,11 +84,18 @@ class CN_Loyalty_Account
 
         $transactions = CN_Loyalty_Manager::get_transactions($user_id);
 
+        $account = CN_Loyalty_Manager::get_account($user_id);
+
+        $points_expiring_this_year = $account
+            ? (int) $account->points_expiring_this_year
+            : 0;
+
         wc_get_template(
             'myaccount/loyalty-points.php',
             [
-                'balance'      => $balance,
-                'transactions' => $transactions,
+                'balance'                   => $balance,
+                'points_expiring_this_year' => $points_expiring_this_year,
+                'transactions'              => $transactions,
             ],
             '',
             plugin_dir_path(__FILE__) . '../../templates/'

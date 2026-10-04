@@ -22,6 +22,8 @@ require_once __DIR__ . '/frontend/class-woocommerce-coming-soon.php';
 require_once __DIR__ . '/frontend/class-woocommerce-coupon.php';
 require_once __DIR__ . '/frontend/class-woocommerce-price.php';
 
+require_once __DIR__ . '/admin/class-loyalty-admin.php';
+
 
 CN_Loyalty_Hooks::init();
 CN_Loyalty_Account::init();
@@ -34,3 +36,5 @@ CN_WooCommerce_Checkout::init();
 CN_WooCommerce_Coming_Soon::init();
 CN_WooCommerce_Coupon::init();
 CN_WooCommerce_Price::init();
+
+CN_Loyalty_Admin::init();

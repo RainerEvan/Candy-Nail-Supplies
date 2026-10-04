@@ -33,7 +33,12 @@
     line-height: 1.2;
 }
 
-@media (max-width: 691px) {
+.cn-loyalty-expiration {
+    font-size: 14px;
+    color: #8a5f4e;
+}
+
+@media (max-width: 1000px) {
     .cn-loyalty-summary {
         width: 100%;
     }

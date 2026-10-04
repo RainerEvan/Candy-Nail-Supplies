@@ -5,6 +5,7 @@ if (!defined('ABSPATH')) {
 }
 
 /** @var int $balance */
+/** @var int $points_expiring_this_year */
 /** @var array $transactions */
 ?>
 
@@ -28,9 +29,29 @@ if (!defined('ABSPATH')) {
                 <path d="M9.172 16.243l-.772 3.086a1.5 1.5 0 0 1 -2.516 .697l-2.217 -2.216a1.5 1.5 0 0 1 .47 -2.44l2.913 -1.248" />
             </svg>
         </div>
+
         <div class="cn-loyalty-summary-content">
-            <div class="cn-loyalty-label"> Available points </div>
-            <div class="cn-loyalty-balance"> <?php echo esc_html(number_format_i18n($balance)); ?> </div>
+            <div class="cn-loyalty-label">
+                Available points
+            </div>
+
+            <div class="cn-loyalty-balance">
+                <?php echo esc_html(number_format_i18n($balance)); ?>
+            </div>
+
+            <?php if ($points_expiring_this_year > 0) : ?>
+                <div class="cn-loyalty-expiration">
+                    <?php
+                    $expiration_year = (int) current_time('Y');
+
+                    printf(
+                        esc_html__('%s points will expire on December 31, %d.', 'candy-nail-core'),
+                        number_format_i18n($points_expiring_this_year),
+                        $expiration_year
+                    );
+                    ?>
+                </div>
+            <?php endif; ?>
         </div>
     </div>
     <h3>Transaction History</h3>
@@ -51,20 +72,44 @@ if (!defined('ABSPATH')) {
                     <tr>
                         <td data-title="Date">
                             <?php
+                            $date = DateTimeImmutable::createFromFormat(
+                                'Y-m-d H:i:s',
+                                $transaction->created_at,
+                                wp_timezone()
+                            );
+
                             echo esc_html(
-                                wp_date(
-                                    get_option('date_format'),
-                                    strtotime($transaction->created_at)
-                                )
+                                $date
+                                    ? $date->format(get_option('date_format'))
+                                    : ''
                             );
                             ?>
                         </td>
                         <td data-title="Type">
-                            <?php echo esc_html(ucfirst($transaction->type)); ?>
+                            <?php
+                            $type_labels = [
+                                'earn' => __('Earned', 'candy-nail-core'),
+                                'redeem' => __('Redeemed', 'candy-nail-core'),
+                                'refund_earn' => __('Refunded', 'candy-nail-core'),
+                                'expire' => __('Expired', 'candy-nail-core'),
+                                'admin_adjustment' => __('Admin Adjustment', 'candy-nail-core'),
+                            ];
+
+                            echo esc_html(
+                                $type_labels[$transaction->type]
+                                    ?? ucwords(str_replace('_', ' ', $transaction->type))
+                            );
+                            ?>
                         </td>
                         <td data-title="Points">
-                            <?php $points = (int) $transaction->points;
-                            echo esc_html(($points > 0 ? '+' : '') . number_format_i18n($points)); ?>
+                            <?php
+                            $points = (int) $transaction->points;
+
+                            echo esc_html(
+                                ($points > 0 ? '+' : '') .
+                                    number_format_i18n($points)
+                            );
+                            ?>
                         </td>
                         <td data-title="Notes">
                             <?php echo esc_html($transaction->notes); ?>
