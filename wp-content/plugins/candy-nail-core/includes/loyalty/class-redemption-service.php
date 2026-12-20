@@ -29,13 +29,31 @@ class CN_Redemption_Service
             return;
         }
 
-        if (
-            WC()->session->get('cn_use_points') !== 'yes'
-        ) {
+        if (is_admin() && !defined('DOING_AJAX')) {
             return;
         }
 
-        if (is_admin() && !defined('DOING_AJAX')) {
+        /*
+        * Coupons and points redemption are mutually exclusive.
+        * If a coupon exists, automatically disable points.
+        */
+        if (
+            !empty($cart->get_applied_coupons())
+        ) {
+            WC()->session->set(
+                'cn_use_points',
+                'no'
+            );
+
+            return;
+        }
+
+        /*
+        * User must explicitly enable points redemption.
+        */
+        if (
+            WC()->session->get('cn_use_points') !== 'yes'
+        ) {
             return;
         }
 
@@ -48,11 +66,8 @@ class CN_Redemption_Service
         }
 
         /*
-         * get_subtotal() excludes shipping and tax.
-         *
-         * This matches the desired behavior:
-         * points can discount eligible item subtotal.
-         */
+        * Eligible subtotal excludes shipping and tax.
+        */
         $eligible_total = (float) $cart->get_subtotal();
 
         $discount = min(
