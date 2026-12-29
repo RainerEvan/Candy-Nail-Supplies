@@ -24,47 +24,76 @@ class CN_Loyalty_Expiration
      */
     public static function run()
     {
-        $year = (int) current_time('Y');
-        $month = (int) current_time('n');
-
-        if ($month !== 1) {
-            return;
-        }
-
-        $last_run = (int) get_option(
-            'cn_loyalty_last_expiration_year',
-            0
-        );
-
-        if ($last_run >= $year) {
-            return;
-        }
-
         global $wpdb;
 
-        $accounts_table = CN_DB::loyalty_accounts_table();
+        $year  = (int) current_time('Y');
+        $month = (int) current_time('n');
 
-        $accounts = $wpdb->get_col(
-            "
-            SELECT user_id
-            FROM {$accounts_table}
-            WHERE points_expiring_this_year > 0
-               OR points_expiring_next_year > 0
-            "
-        );
-
-        foreach ($accounts as $user_id) {
-            self::expire_account(
-                (int) $user_id,
-                $year
-            );
+        // Run only in January, according to the WordPress site timezone.
+        if ($month !== 1) {
+            error_log('Candy Nail Loyalty Expiration: skipped; not January in WordPress timezone.');
+            return false;
         }
 
-        update_option(
-            'cn_loyalty_last_expiration_year',
-            $year,
-            false
+        // Prevent overlapping executions (e.g. manual run + server cron).
+        $lock_name = 'cn_loyalty_expiration_' . get_current_blog_id();
+        $lock_acquired = (int) $wpdb->get_var(
+            $wpdb->prepare('SELECT GET_LOCK(%s, 0)', $lock_name)
         );
+
+        if ($lock_acquired !== 1) {
+            error_log('Candy Nail Loyalty Expiration: another run is already in progress.');
+            return false;
+        }
+
+        try {
+            $last_run = (int) get_option('cn_loyalty_last_expiration_year', 0);
+
+            if ($last_run >= $year) {
+                error_log('Candy Nail Loyalty Expiration: already completed for ' . $year . '.');
+                return true;
+            }
+
+            $accounts_table = CN_DB::loyalty_accounts_table();
+
+            $accounts = $wpdb->get_col(
+                "SELECT user_id
+                 FROM {$accounts_table}
+                 WHERE points_expiring_this_year > 0
+                    OR points_expiring_next_year > 0"
+            );
+
+            if ($accounts === null) {
+                error_log('Candy Nail Loyalty Expiration: failed to fetch loyalty accounts.');
+                return false;
+            }
+
+            $failed = [];
+
+            foreach ($accounts as $user_id) {
+                if (!self::expire_account((int) $user_id, $year)) {
+                    $failed[] = (int) $user_id;
+                }
+            }
+
+            // Do not mark the year complete if any account failed.
+            // A later cron/manual retry can safely reprocess successful accounts.
+            if (!empty($failed)) {
+                error_log(
+                    'Candy Nail Loyalty Expiration: failed user IDs: ' .
+                    implode(',', $failed)
+                );
+                return false;
+            }
+
+            update_option('cn_loyalty_last_expiration_year', $year, false);
+            error_log('Candy Nail Loyalty Expiration: completed successfully for ' . $year . '.');
+            return true;
+        } finally {
+            $wpdb->get_var(
+                $wpdb->prepare('SELECT RELEASE_LOCK(%s)', $lock_name)
+            );
+        }
     }
 
     /**
@@ -95,7 +124,7 @@ class CN_Loyalty_Expiration
 
             if (!$account) {
                 $wpdb->query('ROLLBACK');
-                return;
+                return true;
             }
 
             $balance = (int) $account->points_balance;
@@ -211,14 +240,19 @@ class CN_Loyalty_Expiration
                 }
             }
 
-            $wpdb->query('COMMIT');
+            $committed = $wpdb->query('COMMIT');
+            if ($committed === false) {
+                throw new Exception('Unable to commit expiration transaction.');
+            }
+            return true;
         } catch (Throwable $e) {
             $wpdb->query('ROLLBACK');
 
             error_log(
                 'Candy Nail Loyalty Expiration Error: ' .
-                $e->getMessage()
+                'User ' . $user_id . ': ' . $e->getMessage()
             );
+            return false;
         }
     }
 }
