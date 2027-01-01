@@ -27,6 +27,7 @@ class CN_Loyalty_Expiration
         global $wpdb;
 
         $year  = (int) current_time('Y');
+        $expiration_year = $year - 1;
         $month = (int) current_time('n');
 
         // Run only in January, according to the WordPress site timezone.
@@ -47,7 +48,7 @@ class CN_Loyalty_Expiration
         }
 
         try {
-            $last_run = (int) get_option('cn_loyalty_last_expiration_year', 0);
+            $last_run = (int) get_option('cn_loyalty_last_expiration_run_year', 0);
 
             if ($last_run >= $year) {
                 error_log('Candy Nail Loyalty Expiration: already completed for ' . $year . '.');
@@ -71,7 +72,7 @@ class CN_Loyalty_Expiration
             $failed = [];
 
             foreach ($accounts as $user_id) {
-                if (!self::expire_account((int) $user_id, $year)) {
+                if (!self::expire_account((int) $user_id, $expiration_year)) {
                     $failed[] = (int) $user_id;
                 }
             }
@@ -86,7 +87,7 @@ class CN_Loyalty_Expiration
                 return false;
             }
 
-            update_option('cn_loyalty_last_expiration_year', $year, false);
+            update_option('cn_loyalty_last_expiration_run_year', $year, false);
             error_log('Candy Nail Loyalty Expiration: completed successfully for ' . $year . '.');
             return true;
         } finally {

@@ -45,7 +45,7 @@ if (!defined('ABSPATH')) {
                     $expiration_year = (int) current_time('Y');
 
                     printf(
-                        esc_html__('%s points will expire on December 31, %d.', 'candy-nail-core'),
+                        esc_html__('%s points valid until December 31, %d.', 'candy-nail-core'),
                         number_format_i18n($points_expiring_this_year),
                         $expiration_year
                     );
